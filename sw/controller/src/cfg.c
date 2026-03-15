@@ -9,6 +9,7 @@
 #include "led.h"
 #include "rtc.h"
 #include "sd.h"
+#include "timer.h"
 #include "usb.h"
 #include "version.h"
 #include "writeback.h"
@@ -64,6 +65,9 @@ typedef enum {
 
 typedef enum {
     SETTING_ID_LED_ENABLE = 0,
+    SETTING_ID_PLAYTIME_ACTIVE = 1,
+    SETTING_ID_PLAYTIME_ROM_HASH = 2,
+    SETTING_ID_PLAYTIME_SECONDS = 3,
 } setting_id_t;
 
 typedef enum {
@@ -130,6 +134,33 @@ struct process {
 
 static struct process p;
 
+
+#define PLAYTIME_TICK_MS                (1000)
+#define PLAYTIME_SAVE_PERIOD_SECONDS    (15)
+
+static uint8_t playtime_unsaved_seconds = 0;
+
+static void cfg_playtime_process (void) {
+    rtc_settings_t *settings = rtc_get_settings();
+
+    if (!settings->playtime_active) {
+        playtime_unsaved_seconds = 0;
+        return;
+    }
+
+    if (!timer_countdown_elapsed(TIMER_ID_PLAYTIME)) {
+        return;
+    }
+
+    timer_countdown_start(TIMER_ID_PLAYTIME, PLAYTIME_TICK_MS);
+    settings->playtime_seconds += 1;
+    playtime_unsaved_seconds += 1;
+
+    if (playtime_unsaved_seconds >= PLAYTIME_SAVE_PERIOD_SECONDS) {
+        rtc_save_settings();
+        playtime_unsaved_seconds = 0;
+    }
+}
 
 static bool cfg_cmd_check (void) {
     if (!writeback_pending() && !hw_gpio_get(GPIO_ID_N64_RESET)) {
@@ -465,6 +496,15 @@ bool cfg_query_setting (uint32_t *args) {
         case SETTING_ID_LED_ENABLE:
             args[1] = settings->led_enabled;
             break;
+        case SETTING_ID_PLAYTIME_ACTIVE:
+            args[1] = settings->playtime_active;
+            break;
+        case SETTING_ID_PLAYTIME_ROM_HASH:
+            args[1] = settings->playtime_rom_hash;
+            break;
+        case SETTING_ID_PLAYTIME_SECONDS:
+            args[1] = settings->playtime_seconds;
+            break;
         default:
             return true;
     }
@@ -478,6 +518,17 @@ bool cfg_update_setting (uint32_t *args) {
     switch (args[0]) {
         case SETTING_ID_LED_ENABLE:
             settings->led_enabled = args[1];
+            break;
+        case SETTING_ID_PLAYTIME_ACTIVE:
+            settings->playtime_active = (args[1] != 0);
+            playtime_unsaved_seconds = 0;
+            break;
+        case SETTING_ID_PLAYTIME_ROM_HASH:
+            settings->playtime_rom_hash = args[1];
+            break;
+        case SETTING_ID_PLAYTIME_SECONDS:
+            settings->playtime_seconds = args[1];
+            playtime_unsaved_seconds = 0;
             break;
         default:
             return true;
@@ -543,10 +594,13 @@ void cfg_init (void) {
     cfg_reset_state();
     p.cmd_queued = false;
     p.usb_output_ready = true;
+    timer_countdown_start(TIMER_ID_PLAYTIME, PLAYTIME_TICK_MS);
 }
 
 
 void cfg_process (void) {
+    cfg_playtime_process();
+
     if (cfg_cmd_check()) {
         return;
     }

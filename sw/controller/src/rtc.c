@@ -26,7 +26,7 @@
 #define RTC_RTCWKDAY_VBATEN         (1 << 3)
 #define RTC_RTCWKDAY_OSCRUN         (1 << 5)
 
-#define RTC_SETTINGS_VERSION        (1)
+#define RTC_SETTINGS_VERSION        (2)
 
 #define RTC_TIME_REFRESH_PERIOD_MS  (500)
 
@@ -63,7 +63,11 @@ static rtc_real_time_t rtc_time = {
 };
 static uint8_t rtc_region = 0xFF;
 static rtc_settings_t rtc_settings = {
-    .led_enabled    = true,
+    .led_enabled = true,
+    .playtime_active = 0,
+    .reserved = 0,
+    .playtime_rom_hash = 0,
+    .playtime_seconds = 0,
 };
 
 

@@ -19,6 +19,10 @@ typedef struct {
 
 typedef struct {
     bool led_enabled;
+    uint8_t playtime_active;
+    uint16_t reserved;
+    uint32_t playtime_rom_hash;
+    uint32_t playtime_seconds;
 } rtc_settings_t;
 
 
